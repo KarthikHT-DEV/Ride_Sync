@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { FiArrowLeft, FiUpload, FiDollarSign, FiMapPin } from "react-icons/fi";
 import { toast } from "react-toastify";
-import axios from "axios";
+import api from "../../api";
 
 const AddVehicle = () => {
   const navigate = useNavigate();
@@ -26,6 +26,9 @@ const AddVehicle = () => {
     image: "",
     images: [],
   });
+  const [uploading, setUploading] = useState(false);
+  const [image, setImage] = useState('');
+  const [images, setImages] = useState([]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -35,15 +38,6 @@ const AddVehicle = () => {
     }));
   };
 
-  const handleImagesChange = (value) => {
-    // Accept comma or newline separated URLs
-    const urls = value
-      .split(/\n|,/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    setFormData((prev) => ({ ...prev, images: urls }));
-  };
-
   const handleFeatureToggle = (feature) => {
     setFormData((prev) => ({
       ...prev,
@@ -51,6 +45,48 @@ const AddVehicle = () => {
         ? prev.features.filter((f) => f !== feature)
         : [...prev.features, feature],
     }));
+  };
+
+  const uploadFileHandler = async (e) => {
+    const file = e.target.files[0];
+    const bodyFormData = new FormData();
+    bodyFormData.append('image', file);
+    setUploading(true);
+    try {
+      const { data } = await api.post('/upload', bodyFormData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (e.target.name === 'image') {
+        setImage(data.location);
+        setFormData((prev) => ({ ...prev, image: data.location }));
+      }
+      setUploading(false);
+    } catch (error) {
+      console.error(error);
+      toast.error('Image upload failed');
+      setUploading(false);
+    }
+  };
+
+  const uploadMultipleFilesHandler = async (e) => {
+    const files = e.target.files;
+    const bodyFormData = new FormData();
+    for (let i = 0; i < files.length; i++) {
+      bodyFormData.append('images', files[i]);
+    }
+    setUploading(true);
+    try {
+      const { data } = await api.post('/upload/multiple', bodyFormData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setImages(data.locations);
+      setFormData((prev) => ({ ...prev, images: data.locations }));
+      setUploading(false);
+    } catch (error) {
+      console.error(error);
+      toast.error('Image upload failed');
+      setUploading(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -74,14 +110,11 @@ const AddVehicle = () => {
         pricePerHour: parseFloat(formData.pricePerHour) || 0,
         year: parseInt(formData.year),
         seatingCapacity: parseInt(formData.seatingCapacity),
-        image:
-          formData.image ||
-          formData.images[0] ||
-          "https://images.unsplash.com/photo-1549924231-f129b911e442?w=600&h=400&fit=crop",
-        images: formData.images,
+        image: image,
+        images: images,
       };
 
-      await axios.post("http://localhost:4000/api/vehicles", vehicleData);
+      await api.post("/vehicles", vehicleData);
       toast.success("🎉 Vehicle added successfully!");
       setTimeout(() => {
         navigate("/vendor/vehicles");
@@ -382,36 +415,36 @@ const AddVehicle = () => {
                   ></textarea>
                 </div>
 
-                {/* Vehicle Image URL */}
+                {/* Vehicle Image Upload */}
                 <div className="mb-5">
                   <h5 className="fw-bold mb-4">
                     <FiUpload className="me-2" />
-                    📷 Vehicle Image
+                    📷 Vehicle Images
                   </h5>
-                  <label className="form-label-modern mb-2">
-                    Primary Image URL (optional)
-                  </label>
-                  <input
-                    type="url"
-                    className="form-control form-control-modern mb-3"
-                    name="image"
-                    value={formData.image}
-                    onChange={handleChange}
-                    placeholder="Primary image URL"
-                  />
-                  <label className="form-label-modern mb-2">
-                    Additional Images (one URL per line or comma separated)
-                  </label>
-                  <textarea
-                    className="form-control form-control-modern mb-2"
-                    rows={4}
-                    placeholder="Enter additional image URLs (one per line or comma separated)"
-                    onChange={(e) => handleImagesChange(e.target.value)}
-                  />
-                  <small className="text-muted">
-                    Tip: Provide high-quality direct image URLs; the first
-                    available image will be used as the primary.
-                  </small>
+                  <div className="mb-3">
+                    <label className="form-label-modern mb-2">
+                      Primary Image
+                    </label>
+                    <input
+                      type="file"
+                      name="image"
+                      className="form-control form-control-modern"
+                      onChange={uploadFileHandler}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label-modern mb-2">
+                      Gallery Images
+                    </label>
+                    <input
+                      type="file"
+                      name="images"
+                      className="form-control form-control-modern"
+                      onChange={uploadMultipleFilesHandler}
+                      multiple
+                    />
+                  </div>
+                  {uploading && <div>Uploading...</div>}
                 </div>
 
                 {/* Submit Button */}
